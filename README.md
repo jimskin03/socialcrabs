@@ -719,7 +719,7 @@ THREADS_PASSWORD="your_password"
 | Threads | Reply | 20/day | `RATE_LIMIT_THREADS_COMMENT` |
 | Threads | Follow | 20/day | `RATE_LIMIT_THREADS_FOLLOW` |
 | Threads | DM | 15/day | `RATE_LIMIT_THREADS_DM` |
-| Threads | Post | 8/day | `RATE_LIMIT_THREADS_POST` (`.env.example` sets 3) |
+| Threads | Post | 10/day | `RATE_LIMIT_THREADS_POST` |
 
 #### Week 1 Warm-Up Limits (New Accounts)
 

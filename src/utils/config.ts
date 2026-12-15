@@ -81,7 +81,7 @@ export function loadConfig(): ResolvedConfig {
         comment: getEnvNumber('RATE_LIMIT_THREADS_COMMENT', 20),
         follow: getEnvNumber('RATE_LIMIT_THREADS_FOLLOW', 20),
         dm: getEnvNumber('RATE_LIMIT_THREADS_DM', 15),
-        post: getEnvNumber('RATE_LIMIT_THREADS_POST', 8),
+        post: getEnvNumber('RATE_LIMIT_THREADS_POST', 10),
         connect: 0,
       },
     },

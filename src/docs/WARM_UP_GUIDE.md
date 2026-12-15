@@ -182,7 +182,7 @@ Don't cluster actions. Spread them across active hours:
 - A publish is confirmed only when a new post URL appears on the profile. An empty URL is a failure.
 - Posts and replies are capped at 500 characters.
 - Replies count against the comment budget. Reposts count against the like budget.
-- Posts use `RATE_LIMIT_THREADS_POST`. The code default is 8/day. `.env.example` sets 3/day.
+- Posts use `RATE_LIMIT_THREADS_POST`. The default is 10/day.
 - One shared browser means one post at a time.
 - The Message button only appears when the account accepts DMs.
 
