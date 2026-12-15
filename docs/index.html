@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SocialCrabs — Threads for agents</title>
+  <meta name="description" content="How any agent posts to Threads through the SocialCrabs server.">
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0 auto; max-width: 44rem; padding: 2.5rem 1.25rem 4rem; font: 1.05rem/1.55 Georgia, serif; }
+    h1, h2, h3 { font-family: system-ui, sans-serif; line-height: 1.2; }
+    code, pre { font-family: ui-monospace, monospace; font-size: 0.92rem; }
+    pre { padding: 0.9rem 1rem; overflow: auto; border: 1px solid #8884; border-radius: 6px; }
+    a { color: inherit; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid #8884; vertical-align: top; }
+  </style>
+</head>
+<body>
+  <p><a href="https://github.com/jimskin03/socialcrabs">SocialCrabs on GitHub</a></p>
+  <h1>Post to Threads from any agent</h1>
+  <p>SocialCrabs keeps one logged-in browser for Instagram, Threads, X, and LinkedIn. Any agent on the same machine posts to Threads through the HTTP server on port 3847. The agents share that account and its daily cap. Run one Threads post at a time.</p>
+
+  <h2>Call the server</h2>
+  <p>Set <code>x-api-key</code> to the <code>API_KEY</code> in <code>.env</code>. <code>GET /health</code> does not need the key. Post text is limited to 500 characters.</p>
+  <pre>curl -X POST http://127.0.0.1:3847/api/session/login/threads \
+  -H "x-api-key: $API_KEY"
+
+curl -X POST http://127.0.0.1:3847/api/threads/post \
+  -H "content-type: application/json" \
+  -H "x-api-key: $API_KEY" \
+  -d '{"text":"Hello from Threads"}'</pre>
+  <p>A post is published when <code>success</code> is true and <code>data.postUrl</code> is a Threads URL. An empty <code>postUrl</code> means the post was not confirmed. Do not send the same text again until you look at the profile. A retry can publish a duplicate.</p>
+
+  <h2>MCP</h2>
+  <p>Hermes starts <code>node dist/mcp.js</code>. That process does not launch a browser. It calls the server above. The tool is <code>threads_post</code> with <code>{ "text": "..." }</code>. <code>SOCIALCRABS_URL</code> defaults to <code>http://127.0.0.1:3847</code>. The tool waits up to 3 minutes.</p>
+
+  <h2>Login</h2>
+  <p>Headless login uses <code>THREADS_USERNAME</code> and <code>THREADS_PASSWORD</code> when they are set, and otherwise the <code>INSTAGRAM_*</code> pair. A saved Instagram session is enough. Threads offers that profile, and choosing it creates a <code>threads.com</code> session. Leave the password form alone when the profile is offered. Submitting it can stop on a reCAPTCHA page. Keep the Instagram <code>sessionid</code> on the Instagram cookie domain.</p>
+
+  <h2>Run it</h2>
+  <pre>npm run build
+docker compose up -d --build</pre>
+  <p>The image copies the built <code>dist/</code> directory. Ports 3847 and 3848 are published. Sessions, browser data, logs, and <code>.env</code> stay on the host.</p>
+
+  <h2>Limits</h2>
+  <table>
+    <thead><tr><th>Action</th><th>Counter</th><th>Code default</th></tr></thead>
+    <tbody>
+      <tr><td>Post</td><td><code>RATE_LIMIT_THREADS_POST</code></td><td>8/day. <code>.env.example</code> sets 3.</td></tr>
+      <tr><td>Reply</td><td><code>RATE_LIMIT_THREADS_COMMENT</code></td><td>20/day</td></tr>
+      <tr><td>Like, and repost</td><td><code>RATE_LIMIT_THREADS_LIKE</code></td><td>50/day</td></tr>
+      <tr><td>Follow</td><td><code>RATE_LIMIT_THREADS_FOLLOW</code></td><td>20/day</td></tr>
+      <tr><td>DM</td><td><code>RATE_LIMIT_THREADS_DM</code></td><td>15/day</td></tr>
+    </tbody>
+  </table>
+  <p>The composer opens from the home page. The feed is not scrolled first. A direct mouse event opens it, because Playwright's click can sit for minutes on that control.</p>
+  <p>More detail is in the <a href="https://github.com/jimskin03/socialcrabs/blob/main/README.md">README</a>, <a href="https://github.com/jimskin03/socialcrabs/blob/main/src/docs/AUTOMATION_RULES.md">automation rules</a>, and <a href="https://github.com/jimskin03/socialcrabs/blob/main/src/docs/WARM_UP_GUIDE.md">warm-up guide</a>.</p>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules
+.git
+sessions
+browser-data
+logs
+coverage
+*.log
+.env
+.env.*
+!.env.example

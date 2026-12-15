@@ -8,9 +8,9 @@
 
 **Web-based social media automation tool with human-like behavior simulation built with Playwright**
 
-*Post, like, comment, follow/connect, unfollow and DM on Instagram, Twitter/X, and LinkedIn. Reddit is comming soon!*
+*Post, like, comment, follow/connect, unfollow and DM on Instagram, Twitter/X, LinkedIn, and Threads. Reddit is comming soon!*
 
-[Features](#-features) • [Architecture](#-architecture) • [Workflow](#-workflow) • [Installation](#-installation) • [Usage](#-usage) • [API](#-api-reference) • [Configuration](#-configuration)
+[Features](#-features) • [Architecture](#-architecture) • [Workflow](#-workflow) • [Installation](#-installation) • [Usage](#-usage) • [API](#-api-reference) • [Configuration](#-configuration) • [GitHub Page](https://jimskin03.github.io/socialcrabs/)
 
 ---
 
@@ -53,6 +53,7 @@
 | Instagram | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | **Production Ready** |
 | LinkedIn | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
 | Twitter/X | ✅ | ✅ | ✅ | ✅ | ❌ | — | ✅ | **Production Ready** |
+| Threads | ✅ | ✅ | ✅ | ✅ | ✅ | — | ✅ | **Implemented** |
 | Reddit | 🔜 | 🔜 | 🔜 | 🔜 | 🔜 | — | — | Planned |
 
 > **Status Key**: "Production Ready" = tested & verified. "Implemented" = code complete. "Planned" = on roadmap.
@@ -77,13 +78,15 @@
   - **Instagram**: Follower scraping, post engagement, DMs
   - **LinkedIn**: Connection requests (including 3rd degree via More dropdown), post engagement, search & engage
   - **Twitter/X**: Tweet posting, likes, replies, follows
+  - **Threads**: Posts, replies, likes, reposts, follows, and DMs on threads.com
 
 ### Integration Options
 
 | Interface | Description |
 |-----------|-------------|
 | **CLI** | Command-line interface for quick actions |
-| **REST API** | Full HTTP API on port 3847 |
+| **REST API** | Full HTTP API on port 3847. This is the interface other agents call. |
+| **MCP** | `node dist/mcp.js` exposes `threads_post` and the other tools to Hermes |
 | **WebSocket** | Real-time bidirectional communication on port 3848 |
 | **Programmatic** | TypeScript/JavaScript SDK |
 | **Notifications** | Telegram, Discord, or webhook notifications on action completion |
@@ -126,10 +129,10 @@
 ```
 
 **Key Components:**
-- **Interfaces**: Multiple ways to interact (CLI, REST, WebSocket)
+- **Interfaces**: CLI, REST, MCP, and WebSocket. Agents share the REST server.
 - **Command Router**: Routes requests to appropriate handlers
 - **Rate Limiter**: Enforces daily limits per platform/action
-- **Platform Handlers**: Instagram, LinkedIn, Twitter-specific logic
+- **Platform Handlers**: Instagram, LinkedIn, Twitter, and Threads logic
 - **Browser Manager**: Playwright with stealth mode and session persistence
 
 ---
@@ -176,6 +179,7 @@ Follow this research-first workflow to avoid rate limits and bans:
 | **LinkedIn** | ⚠️ Very strict | Search keywords → store HTML → extract results → then engage. Small batches only. Direct profile URLs are safer than search scraping. |
 | **Instagram** | ⚠️ Careful | Scrape followers or hashtags slowly in small batches (5-10 per session). Wait hours between scrape sessions. |
 | **Twitter/X** | ✅ Built-in GraphQL | Use `x search` for research. Less restrictive but still pace yourself. |
+| **Threads** | ⚠️ Careful | Search, then store post URLs, then engage in a later job. Threads shares limits with the linked Instagram account. Keep batches small. |
 
 > ⚠️ **Golden Rule:** Never scrape and engage in the same session. Research in one job, engage in separate jobs spread over hours.
 
@@ -266,13 +270,14 @@ npm start
 > **This software is for educational and experimental purposes only.**
 > **Expect this tool to break without further notice. Follow AUTOMATION_RULES.md for best performance**
 > 
-> Read **[AUTOMATION_RULES.md](./AUTOMATION_RULES.md)** before using.
+> Read **[AUTOMATION_RULES.md](./src/docs/AUTOMATION_RULES.md)** before using.
 > 
 > | Platform | Status |
 > |----------|--------|
 > | Instagram | 🟡 Production - use responsibly |
 > | LinkedIn | 🟡 Production - use responsibly |
 > | Twitter/X | 🟡 Production - use responsibly (likes, follows, replies via Playwright; search/read via built-in GraphQL client) |
+> | Threads | 🟡 Implemented - Playwright on threads.com. Login reuses the saved Instagram session. A post is confirmed only when the result includes a new post URL. |
 
 ### 🤖 AI Agent Instructions
 
@@ -321,7 +326,42 @@ node dist/cli.js x mentions -n 5                  # Your mentions
 node dist/cli.js x whoami                         # Show authenticated account
 node dist/cli.js x read <tweet-url>               # Read a specific tweet
 node dist/cli.js x search "query" --json          # JSON output for automation
+
+# Threads (threads.com) - Playwright
+node dist/cli.js threads post "Your post"
+node dist/cli.js threads like https://www.threads.com/@user/post/ABC
+node dist/cli.js threads reply https://www.threads.com/@user/post/ABC "Your reply"
+node dist/cli.js threads repost https://www.threads.com/@user/post/ABC
+node dist/cli.js threads follow username
+node dist/cli.js threads dm username "Your message"
+node dist/cli.js threads search "query" -n 10
+node dist/cli.js threads posts username -n 5
+node dist/cli.js session login threads          # uses THREADS_* or INSTAGRAM_* credentials
 ```
+
+#### Posting from any agent
+
+The Docker server on port 3847 is the shared workflow. OpenClaw, Claude, Hermes, and any other agent on this machine post through it. They all use the same logged-in Threads account and the same daily cap. Run one post at a time. The browser is shared.
+
+```bash
+# Login. Headless mode continues as the saved Instagram profile.
+curl -X POST http://127.0.0.1:3847/api/session/login/threads \
+  -H "x-api-key: $API_KEY"
+
+# Publish. Text is limited to 500 characters.
+curl -X POST http://127.0.0.1:3847/api/threads/post \
+  -H "content-type: application/json" \
+  -H "x-api-key: $API_KEY" \
+  -d '{"text":"Hello from Threads"}'
+```
+
+Treat the call as published only when `success` is true and `data.postUrl` is a Threads URL. An empty `postUrl` means the post was not confirmed. Do not send the same text again until you check the profile. A retry of unconfirmed text can publish a duplicate.
+
+Hermes can start the stdio MCP server with `node dist/mcp.js`. It does not launch a browser. It calls the server above. The post tool is `threads_post` with `{ "text": "..." }`. Set `SOCIALCRABS_URL` if the server is not on `http://127.0.0.1:3847`. The tool waits up to 3 minutes.
+
+Headless login uses `THREADS_USERNAME` and `THREADS_PASSWORD` when those are set, and otherwise `INSTAGRAM_USERNAME` and `INSTAGRAM_PASSWORD`. A live Instagram session is enough: Threads shows that profile and a click issues a new `threads.com` session. Leave the password form alone when that profile is offered. Submitting it can stop on a reCAPTCHA page. Keep the Instagram `sessionid` on its own cookie domain.
+
+`docker compose up -d --build` from this repo starts that server. Build TypeScript first. The image copies `dist/`.
 
 #### 🔄 Autonomous Engagement
 
@@ -366,6 +406,11 @@ CT0=your_ct0_token
 # ⚠️ DO NOT use username/password - Twitter blocks API login!
 
 # Twitter/X - Uses COOKIES (see section above)
+
+# Threads — Instagram login on threads.com
+# If THREADS_USERNAME is empty, session login falls back to INSTAGRAM_USERNAME / INSTAGRAM_PASSWORD
+THREADS_USERNAME=your_username
+THREADS_PASSWORD="your_password"
 ```
 
 #### Session Files
@@ -396,6 +441,10 @@ docker run -d \
   -v $(pwd)/browser-data:/app/browser-data \
   --env-file .env \
   socialcrabs
+
+# Or the compose file in this repo. Build dist/ first. The image copies it.
+npm run build
+docker compose up -d --build
 ```
 
 ---
@@ -451,6 +500,21 @@ npm run cli -- twitter like https://twitter.com/user/status/123
 npm run cli -- twitter tweet "Hello world!"
 npm run cli -- twitter reply https://twitter.com/user/status/123 "Great point!"
 npm run cli -- twitter follow username
+```
+
+#### Threads
+
+```bash
+npm run cli -- threads post "Hello from Threads"
+npm run cli -- threads like https://www.threads.com/@user/post/ABC
+npm run cli -- threads reply https://www.threads.com/@user/post/ABC "Great point!"
+npm run cli -- threads repost https://www.threads.com/@user/post/ABC
+npm run cli -- threads follow username
+npm run cli -- threads unfollow username
+npm run cli -- threads dm username "Hello!"
+npm run cli -- threads profile username
+npm run cli -- threads posts username -n 5
+npm run cli -- threads search "AI automation"
 ```
 
 #### Notifications
@@ -523,6 +587,11 @@ const linkedin = claw.linkedin;
 await linkedin.login();
 await linkedin.connect('https://linkedin.com/in/username');
 
+// Threads
+await claw.threads.like({ url: 'https://www.threads.com/@user/post/ABC' });
+await claw.threads.post({ text: 'Hello from SocialCrabs' });
+await claw.threads.follow({ username: 'user' });
+
 // Cleanup
 await claw.shutdown();
 ```
@@ -530,6 +599,8 @@ await claw.shutdown();
 ---
 
 ## 📡 API Reference
+
+When `API_KEY` is set, every route except `GET /health` requires the `x-api-key` header. The same value is accepted as `?apiKey=`.
 
 ### Instagram Endpoints
 
@@ -562,12 +633,27 @@ await claw.shutdown();
 | POST | `/api/twitter/retweet` | Retweet |
 | POST | `/api/twitter/follow` | Follow a user |
 
+### Threads Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/threads/like` | Like a post (`url`) |
+| POST | `/api/threads/reply` | Reply to a post (`url`, `text`) |
+| POST | `/api/threads/comment` | Alias of reply |
+| POST | `/api/threads/repost` | Repost (`url`) |
+| POST | `/api/threads/post` | Publish a post (`text`, optional `media`). Success includes `data.postUrl`. |
+| POST | `/api/threads/follow` | Follow a user (`username`) |
+| POST | `/api/threads/unfollow` | Unfollow a user (`username`) |
+| POST | `/api/threads/dm` | Send a direct message (`username`, `message`) |
+| GET | `/api/threads/profile/:username` | Get profile data |
+| GET | `/api/threads/search?q=` | Search posts (`n` sets the limit) |
+
 ### System Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/api/status` | System and rate limit status |
-| GET | `/api/health` | Health check |
+| GET | `/health` | Health check. This route does not require `x-api-key`. |
 | POST | `/api/session/login/:platform` | Initiate login |
 | POST | `/api/session/logout/:platform` | Logout |
 
@@ -605,13 +691,17 @@ LINKEDIN_PASSWORD="your_password"
 # Twitter (optional)
 TWITTER_USERNAME=your_username
 TWITTER_PASSWORD="your_password"
+
+# Threads (falls back to the Instagram credentials above)
+THREADS_USERNAME=your_username
+THREADS_PASSWORD="your_password"
 ```
 
 > ⚠️ **Note**: For passwords with special characters, wrap in quotes: `PASSWORD="my*pass(word"`
 
 ### Rate Limits
 
-> ⚠️ **Important**: New accounts need a warm-up period. See [Warm-Up Guide](docs/WARM_UP_GUIDE.md) for the full 5-week scaling schedule.
+> ⚠️ **Important**: New accounts need a warm-up period. See [Warm-Up Guide](src/docs/WARM_UP_GUIDE.md) for the full 5-week scaling schedule.
 
 #### Production Limits (After 5-Week Warm-Up)
 
@@ -625,6 +715,11 @@ TWITTER_PASSWORD="your_password"
 | LinkedIn | Comment | 30/day | `RATE_LIMIT_LINKEDIN_COMMENT` |
 | LinkedIn | Connect | 15/day | `RATE_LIMIT_LINKEDIN_CONNECT` |
 | LinkedIn | Message | 40/day | `RATE_LIMIT_LINKEDIN_MESSAGE` |
+| Threads | Like | 50/day | `RATE_LIMIT_THREADS_LIKE` |
+| Threads | Reply | 20/day | `RATE_LIMIT_THREADS_COMMENT` |
+| Threads | Follow | 20/day | `RATE_LIMIT_THREADS_FOLLOW` |
+| Threads | DM | 15/day | `RATE_LIMIT_THREADS_DM` |
+| Threads | Post | 8/day | `RATE_LIMIT_THREADS_POST` (`.env.example` sets 3) |
 
 #### Week 1 Warm-Up Limits (New Accounts)
 

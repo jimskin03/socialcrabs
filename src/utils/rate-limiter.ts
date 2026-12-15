@@ -177,6 +177,7 @@ export class RateLimiter {
       view_story: 'like', // Count story views against likes
       view_profile: 'like', // Profile views are lightweight
       retweet: 'like',
+      repost: 'like',
       reply: 'comment',
       connect: 'follow',
     };
@@ -235,5 +236,12 @@ export const DEFAULT_RATE_LIMITS: Record<Platform, Record<string, number>> = {
     follow: 15,
     dm: 40,
     post: 5,
+  },
+  threads: {
+    like: 50,
+    comment: 20,
+    follow: 20,
+    dm: 15,
+    post: 8,
   },
 };

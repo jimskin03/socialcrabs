@@ -104,6 +104,7 @@ After 4 weeks of successful warm-up, you can use production limits:
 | Instagram | 100/day | 30/day | 50/day | 50/day |
 | LinkedIn | 100/day | 30/day | 15/day | 40/day |
 | Twitter | 100/day | 50/day | 50/day | 20/day |
+| Threads | 50/day | 20/day | 20/day | 15/day |
 
 ---
 
@@ -174,6 +175,16 @@ Don't cluster actions. Spread them across active hours:
 - Likes are relatively safe
 - DMs to non-followers may be restricted
 - Quote tweets are safer than plain retweets
+
+### Threads
+- Login reuses the saved Instagram session. The password form can stop on a reCAPTCHA page.
+- Open the composer from the home page. Do not scroll the feed first. That scroll left the composer click hanging.
+- A publish is confirmed only when a new post URL appears on the profile. An empty URL is a failure.
+- Posts and replies are capped at 500 characters.
+- Replies count against the comment budget. Reposts count against the like budget.
+- Posts use `RATE_LIMIT_THREADS_POST`. The code default is 8/day. `.env.example` sets 3/day.
+- One shared browser means one post at a time.
+- The Message button only appears when the account accepts DMs.
 
 ---
 

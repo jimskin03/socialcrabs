@@ -144,7 +144,7 @@ const session = program.command('session').description('Manage login sessions');
 
 session
   .command('login <platform>')
-  .description('Login to a platform (instagram, twitter, linkedin)')
+  .description('Login to a platform (instagram, twitter, linkedin, threads)')
   .option('--headless', 'Run in headless mode (reads credentials from env)')
   .option('-u, --username <username>', 'Username/email (or set PLATFORM_USERNAME env)')
   .option('-p, --password <password>', 'Password (or set PLATFORM_PASSWORD env)')
@@ -152,8 +152,12 @@ session
     try {
       // Get credentials from options or environment
       const envPrefix = platform.toUpperCase();
-      const username = options.username || process.env[`${envPrefix}_USERNAME`] || process.env[`${envPrefix}_EMAIL`];
-      const password = options.password || process.env[`${envPrefix}_PASSWORD`];
+      let username = options.username || process.env[`${envPrefix}_USERNAME`] || process.env[`${envPrefix}_EMAIL`];
+      let password = options.password || process.env[`${envPrefix}_PASSWORD`];
+      if (platform === 'threads') {
+        username = username || process.env.INSTAGRAM_USERNAME;
+        password = password || process.env.INSTAGRAM_PASSWORD;
+      }
       
       const headless = options.headless === true || !!(username && password);
       
@@ -757,6 +761,288 @@ twitter
         console.log(`\n  Quoting @${t.quotedTweet.author.username}: ${t.quotedTweet.text}`);
       }
     } catch (e: any) { console.error('Error:', e.message); process.exit(1); }
+  });
+
+// ============================================================================
+// Threads commands
+// ============================================================================
+
+const threads = program.command('threads').alias('th').description('Threads actions');
+
+function threadsUsername(input: string): string {
+  const fromUrl = input.match(/threads\.(?:com|net)\/@?([^/?#]+)/i);
+  if (fromUrl) return fromUrl[1].replace(/^@/, '');
+  return input.replace(/^@/, '').replace(/\/$/, '');
+}
+
+threads
+  .command('like <url>')
+  .description('Like a Threads post')
+  .option('-c, --context <json>', 'JSON context for notification')
+  .option('-r, --retries <number>', 'Number of retry attempts on failure', String(DEFAULT_RETRIES))
+  .action(async (url: string, options: { context?: string; retries?: string }) => {
+    const retries = parseRetries(options.retries);
+    const context = parseContext(options.context);
+    if (context) process.env.SOCIALCRABS_SILENT = '1';
+
+    const claw = new SocialCrabs({ browser: { headless: true } });
+
+    try {
+      await claw.initialize();
+      await withRetry(
+        async () => {
+          const res = await claw.threads.like({ url });
+          if (!res.success) throw new Error(res.error || 'Like failed');
+          return res;
+        },
+        { retries, actionName: 'Threads like', target: url }
+      );
+
+      console.log(`✅ Liked post: ${url}`);
+      if (context) {
+        await sendNotificationWithContext(claw, 'threads', 'like', true, url, { postUrl: url, ...context });
+      }
+      await claw.shutdown();
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.log(`❌ Failed to like after ${retries} attempts: ${errorMsg}`);
+      if (context) {
+        await sendNotificationWithContext(claw, 'threads', 'like', false, url, context, errorMsg);
+      }
+      await claw.shutdown();
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('post <text>')
+  .description('Post on Threads (500 character limit)')
+  .action(async (text: string) => {
+    try {
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const result = await claw.threads.post({ text });
+      if (result.success) {
+        console.log('✅ Posted on Threads');
+        if (result.data?.postUrl) console.log(`🔗 ${result.data.postUrl}`);
+      } else {
+        console.log(`❌ Failed to post: ${result.error}`);
+      }
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('reply <url> <text>')
+  .alias('comment')
+  .description('Reply to a Threads post')
+  .option('-c, --context <json>', 'JSON context for notification')
+  .option('-r, --retries <number>', 'Number of retry attempts on failure', String(DEFAULT_RETRIES))
+  .action(async (url: string, text: string, options: { context?: string; retries?: string }) => {
+    const retries = parseRetries(options.retries);
+    const context = parseContext(options.context);
+    if (context) process.env.SOCIALCRABS_SILENT = '1';
+
+    const claw = new SocialCrabs({ browser: { headless: true } });
+    try {
+      await claw.initialize();
+      const result = await withRetry(
+        async () => {
+          const res = await claw.threads.comment({ url, text });
+          if (!res.success) throw new Error(res.error || 'Reply failed');
+          return res;
+        },
+        { retries, actionName: 'Threads reply', target: url }
+      );
+      console.log('✅ Replied on Threads');
+      if (context) {
+        await sendNotificationWithContext(
+          claw, 'threads', 'comment', result.success, url,
+          { postUrl: url, commentText: text, actions: ['💬 Replied'], ...context },
+          result.error
+        );
+      }
+      await claw.shutdown();
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.log(`❌ Failed to reply after ${retries} attempts: ${errorMsg}`);
+      if (context) {
+        await sendNotificationWithContext(claw, 'threads', 'comment', false, url, context, errorMsg);
+      }
+      await claw.shutdown();
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('repost <url>')
+  .description('Repost a Threads post')
+  .option('-r, --retries <number>', 'Number of retry attempts on failure', String(DEFAULT_RETRIES))
+  .action(async (url: string, options: { retries?: string }) => {
+    const retries = parseRetries(options.retries);
+    const claw = new SocialCrabs({ browser: { headless: true } });
+    try {
+      await claw.initialize();
+      await withRetry(
+        async () => {
+          const res = await claw.threads.repost(url);
+          if (!res.success) throw new Error(res.error || 'Repost failed');
+          return res;
+        },
+        { retries, actionName: 'Threads repost', target: url }
+      );
+      console.log(`✅ Reposted: ${url}`);
+      await claw.shutdown();
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.log(`❌ Failed to repost after ${retries} attempts: ${errorMsg}`);
+      await claw.shutdown();
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('follow <username>')
+  .description('Follow a Threads user')
+  .option('-c, --context <json>', 'JSON context for notification')
+  .option('-r, --retries <number>', 'Number of retry attempts on failure', String(DEFAULT_RETRIES))
+  .action(async (usernameOrUrl: string, options: { context?: string; retries?: string }) => {
+    const retries = parseRetries(options.retries);
+    const context = parseContext(options.context);
+    if (context) process.env.SOCIALCRABS_SILENT = '1';
+    const username = threadsUsername(usernameOrUrl);
+    const claw = new SocialCrabs({ browser: { headless: true } });
+    try {
+      await claw.initialize();
+      await withRetry(
+        async () => {
+          const res = await claw.threads.follow({ username });
+          if (!res.success) throw new Error(res.error || 'Follow failed');
+          return res;
+        },
+        { retries, actionName: 'Threads follow', target: `@${username}` }
+      );
+      console.log(`✅ Followed: @${username}`);
+      if (context) {
+        await sendNotificationWithContext(
+          claw, 'threads', 'follow', true, username,
+          { profileUrl: `https://www.threads.com/@${username}`, ...context }
+        );
+      }
+      await claw.shutdown();
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.log(`❌ Failed to follow @${username} after ${retries} attempts: ${errorMsg}`);
+      if (context) {
+        await sendNotificationWithContext(claw, 'threads', 'follow', false, username, context, errorMsg);
+      }
+      await claw.shutdown();
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('unfollow <username>')
+  .description('Unfollow a Threads user')
+  .action(async (usernameOrUrl: string) => {
+    try {
+      const username = threadsUsername(usernameOrUrl);
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const result = await claw.threads.unfollow({ username });
+      console.log(result.success ? `✅ Unfollowed: @${username}` : `❌ Failed to unfollow: ${result.error}`);
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('dm <username> <message>')
+  .description('Send a Threads direct message')
+  .action(async (usernameOrUrl: string, message: string) => {
+    try {
+      const username = threadsUsername(usernameOrUrl);
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const result = await claw.threads.dm({ username, message });
+      console.log(result.success ? `✅ Sent DM to @${username}` : `❌ Failed to send DM: ${result.error}`);
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('profile <username>')
+  .description('Get a Threads profile')
+  .action(async (usernameOrUrl: string) => {
+    try {
+      const username = threadsUsername(usernameOrUrl);
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const profile = await claw.threads.getProfile(username);
+      console.log(JSON.stringify(profile, null, 2));
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('posts <username>')
+  .description('Get recent posts from a Threads profile')
+  .option('-n, --limit <number>', 'Max posts to get', '5')
+  .action(async (usernameOrUrl: string, options: { limit: string }) => {
+    try {
+      const username = threadsUsername(usernameOrUrl);
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const posts = await claw.threads.getRecentPosts(username, parseInt(options.limit, 10));
+      console.log(`\n🧵 Recent posts from @${username}:\n`);
+      posts.forEach((post, i) => console.log(`  ${i + 1}. ${post}`));
+      console.log(JSON.stringify({ username, posts, count: posts.length }, null, 2));
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
+  });
+
+threads
+  .command('search <query>')
+  .description('Search Threads posts')
+  .option('-n, --count <number>', 'Number of posts', '10')
+  .option('--json', 'Output raw JSON')
+  .action(async (query: string, options: { count?: string; json?: boolean }) => {
+    try {
+      const claw = new SocialCrabs({ browser: { headless: true } });
+      await claw.initialize();
+      const result = await claw.threads.search(query, parseInt(options.count || '10', 10));
+      if (options.json) {
+        console.log(JSON.stringify(result.posts, null, 2));
+      } else if (result.posts.length === 0) {
+        console.log('No posts found.');
+      } else {
+        for (const post of result.posts) {
+          if (post.author) console.log(`\n@${post.author}`);
+          if (post.preview) console.log(post.preview);
+          console.log(post.url);
+          console.log('---');
+        }
+        console.log(`\n${result.posts.length} posts found.`);
+      }
+      await claw.shutdown();
+    } catch (error) {
+      console.error('Error:', error);
+      process.exit(1);
+    }
   });
 
 // ============================================================================

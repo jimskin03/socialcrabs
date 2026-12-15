@@ -188,9 +188,13 @@ export class BrowserManager {
       linkedin: 'li_at',
       twitter: 'auth_token',
       instagram: 'sessionid',
+      threads: 'sessionid',
     };
     const requiredCookie = criticalCookies[platform];
-    if (requiredCookie && !cookies.some((c) => c.name === requiredCookie && c.value)) {
+    const hasSession = platform === 'threads'
+      ? cookies.some((c) => c.name === 'sessionid' && c.value && c.value !== 'deleted')
+      : !requiredCookie || cookies.some((c) => c.name === requiredCookie && c.value);
+    if (!hasSession) {
       log.warn(`Skipping session save for ${platform} — missing ${requiredCookie} cookie (logged out)`);
       return;
     }
@@ -217,6 +221,43 @@ export class BrowserManager {
     const sessionPath = path.join(this.sessionDir, `${platform}.json`);
     fs.writeFileSync(sessionPath, JSON.stringify(session, null, 2));
     log.info(`Session saved for ${platform}`);
+  }
+
+  /**
+   * Copy a saved session's cookies into another platform's browser context.
+   * Threads login uses the Instagram session to continue as that profile.
+   */
+  async seedCookiesFrom(source: Platform, target: Platform): Promise<boolean> {
+    const sessionPath = path.join(this.sessionDir, `${source}.json`);
+    if (!fs.existsSync(sessionPath)) return false;
+
+    try {
+      const session: Session = JSON.parse(fs.readFileSync(sessionPath, 'utf-8'));
+      const now = Date.now() / 1000;
+      const cookies = session.cookies.filter((cookie) => {
+        if (!cookie.value) return false;
+        const expires = cookie.expires ?? 0;
+        return expires <= 0 || expires > now;
+      });
+      if (cookies.length === 0) return false;
+
+      const context = await this.getContext(target);
+      await context.addCookies(cookies.map((cookie) => ({
+        name: cookie.name,
+        value: cookie.value,
+        domain: cookie.domain,
+        path: cookie.path,
+        expires: cookie.expires && cookie.expires > 0 ? cookie.expires : undefined,
+        httpOnly: cookie.httpOnly,
+        secure: cookie.secure,
+        sameSite: cookie.sameSite,
+      })));
+      log.info(`Seeded ${source} cookies into ${target} context`);
+      return true;
+    } catch (error) {
+      log.warn(`Could not seed ${source} cookies into ${target}`, { error: String(error) });
+      return false;
+    }
   }
 
   /**

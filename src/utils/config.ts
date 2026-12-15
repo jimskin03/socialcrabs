@@ -76,6 +76,14 @@ export function loadConfig(): ResolvedConfig {
         post: getEnvNumber('RATE_LIMIT_LINKEDIN_POST', 5),
         connect: getEnvNumber('RATE_LIMIT_LINKEDIN_CONNECT', 15),
       },
+      threads: {
+        like: getEnvNumber('RATE_LIMIT_THREADS_LIKE', 50),
+        comment: getEnvNumber('RATE_LIMIT_THREADS_COMMENT', 20),
+        follow: getEnvNumber('RATE_LIMIT_THREADS_FOLLOW', 20),
+        dm: getEnvNumber('RATE_LIMIT_THREADS_DM', 15),
+        post: getEnvNumber('RATE_LIMIT_THREADS_POST', 8),
+        connect: 0,
+      },
     },
     delays: {
       minMs: getEnvNumber('DELAY_MIN_MS', 1500),

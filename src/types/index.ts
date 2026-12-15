@@ -4,7 +4,7 @@ import type { Page, BrowserContext } from 'playwright';
 // Platform Types
 // ============================================================================
 
-export type Platform = 'instagram' | 'twitter' | 'linkedin';
+export type Platform = 'instagram' | 'twitter' | 'linkedin' | 'threads';
 
 export type ActionType =
   | 'like'
@@ -14,6 +14,7 @@ export type ActionType =
   | 'dm'
   | 'post'
   | 'retweet'
+  | 'repost'
   | 'reply'
   | 'connect'
   | 'view_story'
@@ -56,6 +57,7 @@ export interface RateLimitConfig {
   instagram: PlatformRateLimits;
   twitter: PlatformRateLimits;
   linkedin: PlatformRateLimits;
+  threads: PlatformRateLimits;
 }
 
 export interface PlatformRateLimits {
@@ -324,6 +326,16 @@ export interface TwitterProfile {
   location?: string;
   website?: string;
   joinDate?: string;
+}
+
+export interface ThreadsProfile {
+  username: string;
+  displayName?: string;
+  bio?: string;
+  followers?: number;
+  following?: number;
+  isVerified?: boolean;
+  profileUrl?: string;
 }
 
 export interface LinkedInProfile {

@@ -15,6 +15,7 @@ suspensions or bans resulting from misuse.
 | LinkedIn | 🟢 **Production Ready** | Full engagement + connections working |
 | Instagram | 🟢 **Production Ready** | Follower scraping + engagement working |
 | Twitter/X | 🟡 Use `bird` CLI | ClawSocial Twitter not tested; use [bird](https://github.com/adolfousier/bird) |
+| Threads | 🟡 Implemented | Login reuses the saved Instagram session on threads.com. Post, reply, like, repost, follow, and DM. SocialCrabs keeps a separate rate-limit counter. Meta can still enforce limits on the shared Instagram account. A post counts only when the result includes a post URL. |
 
 **Testing Status (as of 2026-02-04):**
 - Week 1: ✅ Complete — selector bugs only, no rate limit issues

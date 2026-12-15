@@ -363,6 +363,157 @@ export function createHttpServer(socialCrabs: SocialCrabs, apiKey?: string) {
   });
 
   // ============================================================================
+  // Threads endpoints
+  // ============================================================================
+
+  app.post('/api/threads/like', async (req: Request, res: Response) => {
+    try {
+      const { url } = req.body;
+      if (!url) {
+        res.status(400).json({ error: 'URL required' });
+        return;
+      }
+      const result = await socialCrabs.threads.like({ url });
+      res.json(result);
+    } catch (error) {
+      log.error('Error liking Threads post', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/comment', async (req: Request, res: Response) => {
+    try {
+      const { url, text } = req.body;
+      if (!url || !text) {
+        res.status(400).json({ error: 'URL and text required' });
+        return;
+      }
+      const result = await socialCrabs.threads.comment({ url, text });
+      res.json(result);
+    } catch (error) {
+      log.error('Error replying on Threads', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/reply', async (req: Request, res: Response) => {
+    try {
+      const { url, text } = req.body;
+      if (!url || !text) {
+        res.status(400).json({ error: 'URL and text required' });
+        return;
+      }
+      const result = await socialCrabs.threads.comment({ url, text });
+      res.json(result);
+    } catch (error) {
+      log.error('Error replying on Threads', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/follow', async (req: Request, res: Response) => {
+    try {
+      const { username } = req.body;
+      if (!username) {
+        res.status(400).json({ error: 'Username required' });
+        return;
+      }
+      const result = await socialCrabs.threads.follow({ username });
+      res.json(result);
+    } catch (error) {
+      log.error('Error following Threads user', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/unfollow', async (req: Request, res: Response) => {
+    try {
+      const { username } = req.body;
+      if (!username) {
+        res.status(400).json({ error: 'Username required' });
+        return;
+      }
+      const result = await socialCrabs.threads.unfollow({ username });
+      res.json(result);
+    } catch (error) {
+      log.error('Error unfollowing Threads user', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/dm', async (req: Request, res: Response) => {
+    try {
+      const { username, message } = req.body;
+      if (!username || !message) {
+        res.status(400).json({ error: 'Username and message required' });
+        return;
+      }
+      const result = await socialCrabs.threads.dm({ username, message });
+      res.json(result);
+    } catch (error) {
+      log.error('Error sending Threads DM', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/post', async (req: Request, res: Response) => {
+    try {
+      const { text, media } = req.body;
+      if (!text) {
+        res.status(400).json({ error: 'Text required' });
+        return;
+      }
+      const result = await socialCrabs.threads.post({ text, media });
+      res.json(result);
+    } catch (error) {
+      log.error('Error posting on Threads', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.post('/api/threads/repost', async (req: Request, res: Response) => {
+    try {
+      const { url } = req.body;
+      if (!url) {
+        res.status(400).json({ error: 'URL required' });
+        return;
+      }
+      const result = await socialCrabs.threads.repost(url);
+      res.json(result);
+    } catch (error) {
+      log.error('Error reposting on Threads', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.get('/api/threads/profile/:username', async (req: Request, res: Response) => {
+    try {
+      const username = req.params.username as string;
+      const profile = await socialCrabs.threads.getProfile(username);
+      res.json(profile);
+    } catch (error) {
+      log.error('Error getting Threads profile', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  app.get('/api/threads/search', async (req: Request, res: Response) => {
+    try {
+      const query = String(req.query.q || '');
+      if (!query) {
+        res.status(400).json({ error: 'Query required' });
+        return;
+      }
+      const limit = parseInt(String(req.query.n || '10'), 10);
+      const result = await socialCrabs.threads.search(query, Number.isNaN(limit) ? 10 : limit);
+      res.json(result);
+    } catch (error) {
+      log.error('Error searching Threads', { error: String(error) });
+      res.status(500).json({ error: String(error) });
+    }
+  });
+
+  // ============================================================================
   // Error handling
   // ============================================================================
 

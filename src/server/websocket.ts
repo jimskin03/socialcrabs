@@ -160,6 +160,9 @@ export class WebSocketManager {
         case 'linkedin':
           result = await this.executeLinkedInAction(action, payload);
           break;
+        case 'threads':
+          result = await this.executeThreadsAction(action, payload);
+          break;
         default:
           this.sendError(client, `Unknown platform: ${platform}`, message.id);
           return;
@@ -286,6 +289,48 @@ export class WebSocketManager {
         return handler.getProfile(payload.username as string);
       default:
         throw new Error(`Unknown LinkedIn action: ${action}`);
+    }
+  }
+
+  /**
+   * Execute Threads action
+   */
+  private async executeThreadsAction(
+    action: ActionType,
+    payload: Record<string, unknown>
+  ): Promise<unknown> {
+    const handler = this.socialCrabs.threads;
+
+    switch (action) {
+      case 'like':
+        return handler.like({ url: payload.url as string });
+      case 'comment':
+      case 'reply':
+        return handler.comment({
+          url: payload.url as string,
+          text: payload.text as string,
+        });
+      case 'follow':
+        return handler.follow({ username: payload.username as string });
+      case 'unfollow':
+        return handler.unfollow({ username: payload.username as string });
+      case 'dm':
+        return handler.dm({
+          username: payload.username as string,
+          message: payload.message as string,
+        });
+      case 'post':
+        return handler.post({
+          text: payload.text as string,
+          media: payload.media as string[] | undefined,
+        });
+      case 'repost':
+      case 'retweet':
+        return handler.repost(payload.url as string);
+      case 'view_profile':
+        return handler.getProfile(payload.username as string);
+      default:
+        throw new Error(`Unknown Threads action: ${action}`);
     }
   }
 

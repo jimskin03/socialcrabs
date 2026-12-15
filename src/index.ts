@@ -3,6 +3,7 @@ import { RateLimiter, DEFAULT_RATE_LIMITS } from './utils/rate-limiter.js';
 import { InstagramHandler } from './platforms/instagram.js';
 import { TwitterHandler } from './platforms/twitter.js';
 import { LinkedInHandler } from './platforms/linkedin.js';
+import { ThreadsHandler } from './platforms/threads.js';
 import { createHttpServer } from './server/http.js';
 import { WebSocketManager } from './server/websocket.js';
 import { initLogger, log } from './utils/logger.js';
@@ -33,6 +34,7 @@ export class SocialCrabs {
   public instagram: InstagramHandler;
   public twitter: TwitterHandler;
   public linkedin: LinkedInHandler;
+  public threads: ThreadsHandler;
 
   constructor(config?: SocialCrabsConfig) {
     // Load and merge config
@@ -44,6 +46,7 @@ export class SocialCrabs {
         instagram: { ...defaultConfig.rateLimits.instagram, ...config?.rateLimits?.instagram },
         twitter: { ...defaultConfig.rateLimits.twitter, ...config?.rateLimits?.twitter },
         linkedin: { ...defaultConfig.rateLimits.linkedin, ...config?.rateLimits?.linkedin },
+        threads: { ...defaultConfig.rateLimits.threads, ...config?.rateLimits?.threads },
       },
       delays: { ...defaultConfig.delays, ...config?.delays },
       session: { ...defaultConfig.session, ...config?.session },
@@ -81,6 +84,7 @@ export class SocialCrabs {
       instagram: { ...DEFAULT_RATE_LIMITS.instagram, ...this.config.rateLimits.instagram },
       twitter: { ...DEFAULT_RATE_LIMITS.twitter, ...this.config.rateLimits.twitter },
       linkedin: { ...DEFAULT_RATE_LIMITS.linkedin, ...this.config.rateLimits.linkedin },
+      threads: { ...DEFAULT_RATE_LIMITS.threads, ...this.config.rateLimits.threads },
     };
     this.rateLimiter = new RateLimiter(rateLimits, `${this.config.session.dir}/rate-limits.json`);
 
@@ -88,6 +92,7 @@ export class SocialCrabs {
     this.instagram = new InstagramHandler(this.browserManager, this.rateLimiter);
     this.twitter = new TwitterHandler(this.browserManager, this.rateLimiter);
     this.linkedin = new LinkedInHandler(this.browserManager, this.rateLimiter);
+    this.threads = new ThreadsHandler(this.browserManager, this.rateLimiter);
 
     log.info('SocialCrabs initialized', {
       headless: this.config.browser.headless,
@@ -143,6 +148,8 @@ export class SocialCrabs {
         return this.twitter.isLoggedIn();
       case 'linkedin':
         return this.linkedin.isLoggedIn();
+      case 'threads':
+        return this.threads.isLoggedIn();
       default:
         throw new Error(`Unknown platform: ${platform}`);
     }
@@ -159,6 +166,8 @@ export class SocialCrabs {
         return this.twitter.login();
       case 'linkedin':
         return this.linkedin.login();
+      case 'threads':
+        return this.threads.login();
       default:
         throw new Error(`Unknown platform: ${platform}`);
     }
@@ -179,6 +188,8 @@ export class SocialCrabs {
         return this.twitter.loginWithCredentials(username, password);
       case 'linkedin':
         return this.linkedin.loginWithCredentials(username, password);
+      case 'threads':
+        return this.threads.loginWithCredentials(username, password);
       default:
         throw new Error(`Unknown platform: ${platform}`);
     }
@@ -197,6 +208,9 @@ export class SocialCrabs {
         break;
       case 'linkedin':
         await this.linkedin.logout();
+        break;
+      case 'threads':
+        await this.threads.logout();
         break;
       default:
         throw new Error(`Unknown platform: ${platform}`);
@@ -223,6 +237,10 @@ export class SocialCrabs {
       linkedin: {
         loggedIn: await this.isLoggedIn('linkedin').catch(() => false),
         rateLimits: this.rateLimiter.getStatus('linkedin'),
+      },
+      threads: {
+        loggedIn: await this.isLoggedIn('threads').catch(() => false),
+        rateLimits: this.rateLimiter.getStatus('threads'),
       },
     };
 
@@ -289,6 +307,7 @@ export { Notifier, initNotifier, getNotifier } from './services/notifier.js';
 export { InstagramHandler } from './platforms/instagram.js';
 export { TwitterHandler } from './platforms/twitter.js';
 export { LinkedInHandler } from './platforms/linkedin.js';
+export { ThreadsHandler } from './platforms/threads.js';
 
 // Default export
 export default SocialCrabs;

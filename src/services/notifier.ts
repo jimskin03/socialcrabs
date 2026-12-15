@@ -262,6 +262,53 @@ function formatInstagramFollow(success: boolean, target: string, d: Notification
 }
 
 /**
+ * Format Threads engagement notification
+ */
+function formatThreadsEngagement(success: boolean, target: string, d: NotificationDetails): string {
+  const status = success ? '✅' : '❌';
+  const lines: string[] = [];
+
+  lines.push(`🧵 **THREADS ENGAGEMENT** ${status}`);
+  lines.push('');
+  lines.push(`**Post:** ${d.postUrl || d.url || target}`);
+  if (d.author) lines.push(`**Author:** @${d.author.replace('@', '')}`);
+  if (d.preview) lines.push(`**Preview:** "${d.preview.substring(0, 100)}"`);
+  if (d.actions && d.actions.length > 0) {
+    lines.push(`**Actions:** ${d.actions.join(', ')}`);
+  }
+  if (d.reply || d.commentText) {
+    lines.push(`**Reply:** "${d.reply || d.commentText}"`);
+  }
+  lines.push('');
+  addFooterFields(lines, d);
+  lines.push('');
+  lines.push('_SocialCrabs Threads Automation_');
+
+  return lines.join('\n');
+}
+
+/**
+ * Format Threads follow notification
+ */
+function formatThreadsFollow(success: boolean, target: string, d: NotificationDetails): string {
+  const status = success ? '✅' : '❌';
+  const lines: string[] = [];
+
+  lines.push(`🧵 **THREADS FOLLOW** ${status}`);
+  lines.push('');
+  lines.push(`**Target:** @${(d.username || target).replace('@', '')}`);
+  if (d.profileUrl) lines.push(`**Profile:** ${d.profileUrl}`);
+  if (d.followers !== undefined) lines.push(`**Followers:** ${formatCount(d.followers)}`);
+  if (d.actions && d.actions.length > 0) lines.push(`**Actions:** ${d.actions.join(', ')}`);
+  lines.push('');
+  addFooterFields(lines, d);
+  lines.push('');
+  lines.push('_SocialCrabs Threads Automation_');
+
+  return lines.join('\n');
+}
+
+/**
  * Escape markdown special characters for Telegram
  */
 function escapeMarkdown(text: string): string {
@@ -273,8 +320,8 @@ function escapeMarkdown(text: string): string {
  * Format error notification
  */
 function formatError(platform: Platform, action: ActionType, target: string, error: string, d: NotificationDetails): string {
-  const emoji = platform === 'twitter' ? '🐦' : platform === 'linkedin' ? '🔗' : '📸';
-  const platformName = platform === 'twitter' ? 'X' : platform.toUpperCase();
+  const emoji = platform === 'twitter' ? '🐦' : platform === 'linkedin' ? '🔗' : platform === 'threads' ? '🧵' : '📸';
+  const platformName = platform === 'twitter' ? 'X' : platform === 'threads' ? 'THREADS' : platform.toUpperCase();
   const actionName = action.toUpperCase();
   
   // Escape error message but NOT URLs (dots in URLs break links)
@@ -310,6 +357,10 @@ function extractUsername(url: string, platform: Platform): string {
   if (platform === 'twitter') {
     const match = url.match(/(?:x|twitter)\.com\/([^\/\?]+)/);
     return match ? match[1] : url;
+  }
+  if (platform === 'threads') {
+    const match = url.match(/threads\.(?:com|net)\/@([^\/\?]+)/);
+    return match ? match[1] : url.replace(/^@/, '');
   }
   return url;
 }
@@ -348,6 +399,11 @@ function formatNotification(
   if (platform === 'instagram') {
     if (action === 'follow') return formatInstagramFollow(success, target, d);
     return formatInstagramEngagement(success, target, d); // like, comment
+  }
+
+  if (platform === 'threads') {
+    if (action === 'follow' || action === 'unfollow') return formatThreadsFollow(success, target, d);
+    return formatThreadsEngagement(success, target, d);
   }
   
   // Fallback (should never reach here but TypeScript wants it)
