@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Threads post cap**: `RATE_LIMIT_THREADS_POST` now defaults to 10 posts per day.
 
 ### Fixed
-- **Threads like and reply**: The action-row icons have no accessible name. Like, reply, repost, and the inline reply send button are found by their icon paths. A like is recorded only after the heart turns red.
+- **Threads like and reply**: The action-row icons have no accessible name. Like, reply, repost, and the inline reply send button are found by their icon paths. A like is recorded only after the heart turns red. A reply is recorded only after the reply card appears. The "Posting..." toast can outlast the old check, and a reply that is already on the thread is not sent again.
 - **Threads login**: Headless login continues as the saved Instagram profile. The password form can stop on a reCAPTCHA page, so that form is used only when the saved profile is not offered.
 - **Threads post confirmation**: The composer is opened with a direct mouse event. A post is successful only when a new post URL is found on the profile. An empty URL is a failure and does not consume the daily cap.
 

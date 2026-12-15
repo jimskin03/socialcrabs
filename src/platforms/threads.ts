@@ -254,6 +254,15 @@ export class ThreadsHandler extends BasePlatformHandler {
       const blocked = await this.loginWallResult('comment', url, startTime, status);
       if (blocked) return blocked;
 
+      if (await this.replyLanded(text.slice(0, 40))) {
+        log.info('Reply already on the thread');
+        return this.withData(this.createResult('comment', url, startTime, status, {
+          postUrl: url,
+          commentText: text,
+          actions: ['💬 Already Replied'],
+        }), { postUrl: url, commentText: text });
+      }
+
       const card = await this.mainPostCard();
       const box = card.locator('div[role="textbox"][contenteditable="true"]').last();
       if (!(await box.isVisible().catch(() => false))) {
@@ -874,16 +883,42 @@ export class ThreadsHandler extends BasePlatformHandler {
     return page.locator(`[role="button"]:has(svg path[d^="${SELECTORS.sendPath}"])`).last();
   }
 
+  /**
+   * A reply counts when its text is in a post card outside the composer.
+   * Threads keeps the draft in the composer and shows "Posting..." until the
+   * card appears, which can take longer than a few seconds.
+   */
+  private async replyLanded(snippet: string): Promise<boolean> {
+    const page = await this.getPage();
+    const found = await page.locator(SELECTORS.postCard).evaluateAll((cards, needle) => {
+      const wanted = String(needle);
+      return cards.some((card) => {
+        const root = card as unknown as {
+          textContent: string | null;
+          querySelectorAll: (selector: string) => Iterable<{ textContent: string | null }>;
+        };
+        const editors = [...root.querySelectorAll('[role="textbox"]')].map((node) => node.textContent || '').join('\n');
+        const text = root.textContent || '';
+        return text.includes(wanted) && !editors.includes(wanted);
+      });
+    }, snippet).catch(() => false);
+    return Boolean(found);
+  }
+
   private async replyVisible(text: string): Promise<boolean> {
     const snippet = text.slice(0, 40);
     const page = await this.getPage();
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (attempt > 0) await page.waitForTimeout(1000);
-      const editor = ((await page.locator('div[role="textbox"]').last().innerText().catch(() => '')) || '').trim();
-      const body = ((await page.locator('body').innerText().catch(() => '')) || '');
-      if (!editor.includes(snippet) && body.includes(snippet)) return true;
+    const deadline = Date.now() + 30000;
+    let sawPosting = false;
+    while (Date.now() < deadline) {
+      if (await this.replyLanded(snippet)) return true;
+      const posting = await page.getByText('Posting', { exact: false }).first().isVisible().catch(() => false);
+      if (posting) sawPosting = true;
+      await page.waitForTimeout(1000);
     }
-    return false;
+    const landed = await this.replyLanded(snippet);
+    if (!landed) log.warn('Threads reply was not confirmed', { sawPosting });
+    return landed;
   }
 
   private async mainPostCard(): Promise<Locator> {
