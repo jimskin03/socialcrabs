@@ -24,10 +24,10 @@ const SELECTORS = {
   loginWithInstagram: 'button:has-text("Log in with Instagram"), div[role="button"]:has-text("Log in with Instagram"), button:has-text("Continue with Instagram"), div[role="button"]:has-text("Continue with Instagram")',
   useAnotherProfile: 'button:has-text("Use another profile"), div[role="button"]:has-text("Use another profile")',
   postCard: '[data-pressable-container="true"]',
-  like: 'svg[aria-label="Like"], button[aria-label*="Like" i], [role="button"][aria-label*="Like" i]',
-  unlike: 'svg[aria-label="Unlike"], button[aria-label*="Unlike" i], [role="button"][aria-label*="Unlike" i]',
-  reply: 'svg[aria-label="Reply"], button[aria-label*="Repl" i], [role="button"][aria-label*="Repl" i]',
-  repost: 'svg[aria-label="Repost"], button[aria-label*="Repost" i], [role="button"][aria-label*="Repost" i]',
+  likePath: 'M16.5 2c-1.666',
+  replyPath: 'M12 3a9 9 0 0 0 0 18',
+  repostPath: 'M4.516 6.999',
+  sendPath: 'M11.98 22.499',
   textbox: 'div[role="textbox"][contenteditable="true"], [data-lexical-editor="true"]',
   dialogTextbox: 'div[role="dialog"] div[role="textbox"][contenteditable="true"], div[role="dialog"] [data-lexical-editor="true"]',
   postLink: 'a[href*="/post/"]',
@@ -189,7 +189,14 @@ export class ThreadsHandler extends BasePlatformHandler {
       const card = await this.mainPostCard();
       const meta = await this.readCardMeta(card);
 
-      if (await card.locator(SELECTORS.unlike).first().isVisible().catch(() => false)) {
+      const likeButton = this.actionButton(card, SELECTORS.likePath);
+      const likeVisible = await likeButton.isVisible().catch(() => false);
+      if (!likeVisible && !(await this.cardHasRedIcon(card))) {
+        await this.screenshot('debug-threads-like-not-found.png');
+        return this.createErrorResult('like', url, 'Like button not found', startTime, status);
+      }
+
+      if (await this.likeIsOn(card, likeButton)) {
         log.info('Post already liked');
         return this.withData(this.createResult('like', url, startTime, status, {
           postUrl: url,
@@ -199,16 +206,12 @@ export class ThreadsHandler extends BasePlatformHandler {
         }), { postUrl: url, author: meta.author, preview: meta.preview });
       }
 
-      const likeButton = card.locator(SELECTORS.like).first();
-      if (!(await likeButton.isVisible().catch(() => false))) {
-        await this.screenshot('debug-threads-like-not-found.png');
+      if (!likeVisible || !(await this.pointerClick(likeButton))) {
         return this.createErrorResult('like', url, 'Like button not found', startTime, status);
       }
-
-      await this.clickLocator(likeButton);
       await this.pause();
 
-      if (await card.locator(SELECTORS.unlike).first().isVisible().catch(() => false)) {
+      if (await this.likeIsOn(card, likeButton)) {
         await this.recordAction('like');
         log.info('Successfully liked Threads post');
         return this.withData(this.createResult('like', url, startTime, status, {
@@ -220,6 +223,7 @@ export class ThreadsHandler extends BasePlatformHandler {
       }
 
       await this.screenshot('debug-threads-like-verify-failed.png');
+      log.warn('Threads like was not confirmed', { fills: await this.buttonFills(card) });
       return this.createErrorResult('like', url, 'Like action failed', startTime, status);
     } catch (error) {
       log.error('Error liking Threads post', { error: String(error) });
@@ -251,27 +255,31 @@ export class ThreadsHandler extends BasePlatformHandler {
       if (blocked) return blocked;
 
       const card = await this.mainPostCard();
-      const replyButton = card.locator(SELECTORS.reply).first();
-      if (!(await replyButton.isVisible().catch(() => false))) {
-        await this.screenshot('debug-threads-reply-not-found.png');
-        return this.createErrorResult('comment', url, 'Reply button not found', startTime, status);
+      const box = card.locator('div[role="textbox"][contenteditable="true"]').last();
+      if (!(await box.isVisible().catch(() => false))) {
+        const replyButton = this.actionButton(card, SELECTORS.replyPath);
+        if (!(await replyButton.isVisible().catch(() => false)) || !(await this.pointerClick(replyButton))) {
+          await this.screenshot('debug-threads-reply-not-found.png');
+          return this.createErrorResult('comment', url, 'Reply button not found', startTime, status);
+        }
+        await this.pause();
       }
-
-      await this.clickLocator(replyButton);
-      await this.pause();
-
-      const box = await this.composerBox();
-      if (!box) {
+      if (!(await box.isVisible().catch(() => false))) {
         await this.screenshot('debug-threads-reply-input.png');
         return this.createErrorResult('comment', url, 'Reply input not found', startTime, status);
       }
 
       await this.typeInto(box, text);
-      if (!(await this.submitComposer())) {
+      const submit = await this.replySubmit(card);
+      if (!(await submit.isVisible().catch(() => false)) || !(await this.pointerClick(submit))) {
         return this.createErrorResult('comment', url, 'Reply submit button not found', startTime, status);
       }
 
-      await this.delay();
+      const posted = await this.replyVisible(text);
+      if (!posted) {
+        await this.screenshot('debug-threads-reply-verify-failed.png');
+        return this.createErrorResult('comment', url, 'Reply was not confirmed', startTime, status);
+      }
       await this.recordAction('comment');
       log.info('Successfully replied on Threads');
       return this.withData(this.createResult('comment', url, startTime, status, {
@@ -539,7 +547,7 @@ export class ThreadsHandler extends BasePlatformHandler {
       if (blocked) return blocked;
 
       const card = await this.mainPostCard();
-      const repostButton = card.locator(SELECTORS.repost).first();
+      const repostButton = this.actionButton(card, SELECTORS.repostPath);
       if (!(await repostButton.isVisible().catch(() => false))) {
         await this.screenshot('debug-threads-repost-not-found.png');
         return this.createErrorResult('repost', url, 'Repost button not found', startTime, status);
@@ -813,6 +821,69 @@ export class ThreadsHandler extends BasePlatformHandler {
         await this.pause();
       }
     }
+  }
+
+  private actionButton(card: Locator, pathPrefix: string): Locator {
+    return card.locator(`[role="button"]:has(svg path[d^="${pathPrefix}"])`).first();
+  }
+
+  /**
+   * A liked heart is red. Threads reports that as rgb() or as
+   * color(display-p3 1 0.18 0.25). An unliked heart stays near rgb(66, 66, 66).
+   */
+  private fillIsRed(fill: string): boolean {
+    const rgb = String(fill).match(/rgba?\((\d+),\s*(\d+)/);
+    if (rgb) return Number(rgb[1]) > 180 && Number(rgb[2]) < 100;
+    const p3 = String(fill).match(/color\(display-p3\s+([0-9.]+)\s+([0-9.]+)/);
+    if (p3) return Number(p3[1]) > 0.7 && Number(p3[2]) < 0.4;
+    return false;
+  }
+
+  private async buttonFills(root: Locator): Promise<string[]> {
+    const fills = await root.locator('[role="button"] svg path').evaluateAll((nodes) => {
+      const view = globalThis as unknown as { getComputedStyle(target: unknown): { fill: string } };
+      return nodes.slice(0, 24).map((node) => view.getComputedStyle(node).fill || '');
+    }).catch(() => [] as string[]);
+    return fills.map((fill) => String(fill));
+  }
+
+  private async cardHasRedIcon(card: Locator): Promise<boolean> {
+    const fills = await this.buttonFills(card);
+    return fills.some((fill) => this.fillIsRed(fill));
+  }
+
+  /**
+   * Threads swaps the heart path after a like. Confirm either the outline
+   * button turned red, or any action icon in the card is now red.
+   */
+  private async likeIsOn(card: Locator, likeButton: Locator): Promise<boolean> {
+    if (await likeButton.count()) {
+      const fill = await likeButton.locator('svg path').first().evaluate((node) => {
+        const view = globalThis as unknown as { getComputedStyle(target: unknown): { fill: string } };
+        return view.getComputedStyle(node).fill || '';
+      }).catch(() => '');
+      if (this.fillIsRed(String(fill))) return true;
+    }
+    return this.cardHasRedIcon(card);
+  }
+
+  private async replySubmit(card: Locator): Promise<Locator> {
+    const inCard = this.actionButton(card, SELECTORS.sendPath);
+    if (await inCard.isVisible().catch(() => false)) return inCard;
+    const page = await this.getPage();
+    return page.locator(`[role="button"]:has(svg path[d^="${SELECTORS.sendPath}"])`).last();
+  }
+
+  private async replyVisible(text: string): Promise<boolean> {
+    const snippet = text.slice(0, 40);
+    const page = await this.getPage();
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await page.waitForTimeout(1000);
+      const editor = ((await page.locator('div[role="textbox"]').last().innerText().catch(() => '')) || '').trim();
+      const body = ((await page.locator('body').innerText().catch(() => '')) || '');
+      if (!editor.includes(snippet) && body.includes(snippet)) return true;
+    }
+    return false;
   }
 
   private async mainPostCard(): Promise<Locator> {
